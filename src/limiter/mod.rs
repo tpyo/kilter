@@ -831,6 +831,43 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn test_sliding_window_large_burst() {
+        let limiter = create_test_limiter().await;
+        let rule_name = "test_sliding_large_burst";
+        let key = uuid::Uuid::new_v4().to_string();
+        let interval = 60;
+        let max = 5000;
+        let num_requests = 10_000;
+
+        let results = fire_concurrent_requests(
+            &limiter,
+            rule_name,
+            &key,
+            interval,
+            max,
+            Algorithm::SlidingWindow,
+            num_requests,
+        )
+        .await;
+
+        let failed_open = results
+            .iter()
+            .filter(|r| matches!(r, RateLimitResult::FailedOpen))
+            .count();
+        assert_eq!(failed_open, 0, "No request should fail open");
+
+        let allowed_count = results
+            .iter()
+            .filter(|r| matches!(r, RateLimitResult::Allowed { .. }))
+            .count();
+        assert_eq!(
+            allowed_count,
+            usize::try_from(max).unwrap(),
+            "Should allow exactly max requests"
+        );
+    }
+
+    #[tokio::test]
     async fn test_fixed_window_burst() {
         let limiter = create_test_limiter().await;
         let rule_name = "test_fixed_burst";

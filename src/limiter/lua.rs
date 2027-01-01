@@ -13,11 +13,9 @@ pub static SLIDING_WINDOW: LazyLock<Script> = LazyLock::new(|| {
         local interval = tonumber(ARGV[2])
         local expiry = tonumber(ARGV[3])
 
-        -- Use Redis server time for consistency with microsecond precision
+        -- Use Redis server time for consistency
         local time = redis.call('TIME')
         local now_seconds = tonumber(time[1])
-        local now_micros = tonumber(time[2])
-        local now = now_seconds + (now_micros / 1000000)
         local window_start = now_seconds - interval
 
         -- Remove old entries outside the window
@@ -31,8 +29,9 @@ pub static SLIDING_WINDOW: LazyLock<Script> = LazyLock::new(|| {
             return {count, 1, now_seconds, now_seconds + interval}
         end
 
-        -- Add new entry with seconds as score (for window) and full timestamp as member (for uniqueness)
-        redis.call('ZADD', key, now_seconds, now)
+        -- Score is seconds (for window); count keeps the member unique if timestamps repeat
+        local member = time[1] .. ':' .. time[2] .. ':' .. count
+        redis.call('ZADD', key, now_seconds, member)
         redis.call('EXPIRE', key, expiry)
 
         return {count + 1, 0, now_seconds, now_seconds + interval}
